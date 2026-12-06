@@ -1093,9 +1093,111 @@ function resolveNow(){const res=resolvePitch();finishResolve(res,pitchStr(pendin
 function onContinue(){if(state.mode!=='result')return;hideCall();undim();const act=state.pendingAction;if(act==='gameOver'){endGame(state.pendingResult);return;}if(act==='nextBatter'){state.batterIndex=(state.batterIndex+1)%9;state.balls=0;state.strikes=0;renderBatter();}renderStatus();startPitch();}
 function renderLineupModal(){dom.lineupList.innerHTML=lineup.map(b=>`<div class="lu-row${state&&state.mode!=='over'&&b.order===currentBatter().order?' now':''}"><div class="lu-head"><span class="lu-num">${t('{arg0}番',b.order)}</span><span class="lu-type">${t('{arg0}・{arg1}',t(b.hand),t(b.type))}</span></div><div class="lu-line g">${t('得意')} ${t('{arg0}・{arg1}・{arg2}',t(b.goodType),t(b.goodCourse),b.goodSpeed)}</div><div class="lu-line r">${t('苦手')} ${t('{arg0}・{arg1}・{arg2}',t(b.badType),t(b.badCourse),b.badSpeed)}</div><div class="lu-trait">${b.trait}</div></div>`).join('');}
 function runCountdown(cb){state.mode='countdown';setButtons('none');showScreen('gameScreen');requestAnimationFrame(function(){sizeCanvas();sizeGameBg();requestAnimationFrame(sizeCanvas);});openOverlay(dom.countdownOverlay);dom.cdSub.textContent=t("「負けたらお前のせいな」");const steps=['3','2','1',t("登板")];let i=0;const step=()=>{dom.cdText.textContent=steps[i];dom.cdText.classList.remove('pop');void dom.cdText.offsetWidth;dom.cdText.classList.add('pop');i++;if(i<steps.length)setTimeout(step,700);else setTimeout(()=>{closeOverlay(dom.countdownOverlay);cb();},620);};setTimeout(step,REDUCED?150:550);}
+const MAKETARA_DURABLE_START_HANDOFF=false;
+function makeMaketaraStartHandoff(win,loadShared){
+ const ownedOrigin='https://chameleonjp-lab.github.io';
+ const ownedPath='/maketara_omaenoseidakara/';
+ const slug='maketara_omae_no_sei_dakara';
+ const prefix='maketara-start-handoff:v1:';
+ const valid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ const local=()=>win.location.origin===ownedOrigin&&(win.location.pathname===ownedPath||win.location.pathname===ownedPath+'index.html');
+ const report=code=>{try{win.dispatchEvent(new win.CustomEvent('maketara-start-warning',{detail:{code}}));}catch{}};
+ let loading, cached, inFlight, retryAt=0, timer=null;
+ const memory=new Map();
+ function readRows(){
+  const rows=new Map(memory);
+  try{
+   for(let i=0;i<win.localStorage.length;i++){
+    const key=win.localStorage.key(i);
+    if(!key||!key.startsWith(prefix))continue;
+    try{
+     const raw=win.localStorage.getItem(key), item=JSON.parse(raw);
+     if(item&&key===prefix+item.id&&valid.test(item.id)&&Number.isSafeInteger(item.startedAt)&&item.startedAt>=0)
+       rows.set(key,{item,raw});
+    }catch{report('start_record_preserved_unreadable');}
+   }
+  }catch{report('start_storage_unavailable');}
+  return rows;
+ }
+ function schedule(delay){
+  if(timer!==null)win.clearTimeout(timer);
+  timer=win.setTimeout(()=>{timer=null;void pump();},delay);
+ }
+ async function client(){
+  if(cached)return cached;
+  if(!loading)loading=loadShared(Math.floor(Date.now()/300000)).then(mod=>{
+   if(mod?.PLAY_START_DURABLE_HANDOFF!==1||typeof mod.recordPlayStart!=='function')return null;
+   cached=mod;return cached;
+  }).finally(()=>{loading=null;});
+  return loading;
+ }
+ function pump(){
+  if(inFlight||!local())return inFlight;
+  const pending=readRows();
+  if(!pending.size)return;
+  if(win.navigator.onLine===false||Date.now()<retryAt){
+   schedule(Math.max(15000,retryAt-Date.now()));return;
+  }
+  inFlight=(async()=>{
+   const mod=await client();
+   // Old one-argument modules are never invoked from the durable path: doing
+   // so could mint a second UUID on the same play after a later retry.
+   if(!mod){retryAt=Date.now()+60000;return;}
+   let deferred=false;
+   for(const [key,{item,raw}] of [...pending].slice(0,30)){
+    if(mod.recordPlayStart(slug,{id:item.id,mode:'default',startedAt:item.startedAt})!==true){
+     deferred=true;continue;
+    }
+    memory.delete(key);
+    try{if(win.localStorage.getItem(key)===raw)win.localStorage.removeItem(key);}catch{report('start_storage_unavailable');}
+   }
+   retryAt=Date.now()+(deferred?30000:0);
+  })().catch(()=>{retryAt=Date.now()+30000;report('start_handoff_deferred');}).finally(()=>{
+   inFlight=null;if(readRows().size)schedule(Math.max(5000,retryAt-Date.now()));
+  });
+  return inFlight;
+ }
+ function record(id,startedAt=Date.now()){
+  if(!local()||!valid.test(id||'')||!Number.isSafeInteger(startedAt)||startedAt<0)return false;
+  const key=prefix+id,item={id,startedAt},raw=JSON.stringify(item);
+  if(readRows().has(key)){void pump();return true;}
+  memory.set(key,{item,raw});
+  let durable=false;
+  try{win.localStorage.setItem(key,raw);durable=win.localStorage.getItem(key)===raw;}catch{}
+  if(!durable)report('start_storage_write_failed');
+  void pump();
+  return durable;
+ }
+ if(local()){
+  win.addEventListener('online',pump);
+  win.addEventListener('pageshow',pump);
+  win.addEventListener('pagehide',pump);
+  void pump(); // Drain already-owned records even after new capture is turned OFF.
+ }
+ return {record,pump};
+}
+const maketaraHandoff=makeMaketaraStartHandoff(window,bucket=>
+ import(/* @vite-ignore */ "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js?maketara-handoff="+bucket));
+function recordMaketaraCommittedStart(match){
+ if(match.startCommitted)return;
+ match.startCommitted=true;
+ const startedAt=Date.now();
+ if(MAKETARA_DURABLE_START_HANDOFF){
+  const id=globalThis.crypto?.randomUUID?.();
+  if(id)maketaraHandoff.record(id,startedAt);
+ }else{
+  // Default OFF: preserve the old common RPC owner; only move to true start.
+  void import(/* @vite-ignore */ "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js").then(module => module.recordPlayStart("maketara_omae_no_sei_dakara")).catch(() => {});
+ }
+}
+
 function startMatch(){if(!lineup.length||$('lineupScreen').classList.contains('hidden'))return;state=freshState();state.displayName=sanitizeName(storageGet(LS_NAME));renderBatter();renderStatus();renderRibbon(null);hideCall();undim();dom.playText.textContent=t("緑は苦手ゾーン。赤と真ん中は危険。");dom.stageLine.textContent=t("まもなく登板");sizeCanvas();startNico();
-    void import(/* @vite-ignore */ "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js").then(module => module.recordPlayStart("maketara_omae_no_sei_dakara")).catch(() => {});
-    runCountdown(startPitch);}
+    const startedMatch=state;
+    runCountdown(()=>{
+      if(state!==startedMatch||startedMatch.mode!=='countdown'||!gameVisible())return;
+      startPitch();
+      if(state===startedMatch&&startedMatch.mode==='spinType'&&spinning)recordMaketaraCommittedStart(startedMatch);
+    });}
 function prepareLineup(){lineup=generateLineup();$('lineupConfirmList').innerHTML=lineup.map(b=>`<div class="lineup-confirm-card"><div class="lc-head"><span class="lc-num">${t('{arg0}番',b.order)}</span><span class="lc-type">${t('{arg0}・{arg1}',t(b.hand),t(b.type))}</span></div><div class="lc-line lc-good">${t('得意')} ${t('{arg0}・{arg1}・{arg2}',t(b.goodType),t(b.goodCourse),b.goodSpeed)}</div><div class="lc-line lc-bad">${t('苦手')} ${t('{arg0}・{arg1}・{arg2}',t(b.badType),t(b.badCourse),b.badSpeed)}</div><div class="lc-trait">${b.trait}</div></div>`).join('');showScreen('lineupScreen');resetScreenScroll('lineupScreen');}
 function ensureNameThenLineup(){prepareLineup();}
 function beginFromHome(){storyReturn='flow';if(storageGet(LS_SEEN)==='true')ensureNameThenLineup();else showStory(0);}
