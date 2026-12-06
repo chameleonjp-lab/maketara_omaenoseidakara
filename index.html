@@ -140,6 +140,11 @@ a{color:inherit;}
 
 /* Result */
 .result-title{font-size:31px;font-weight:1000;margin:0;text-align:center;}.result-title.win{color:var(--green);}.result-title.extra{color:var(--amber);}.result-title.loss{color:var(--hot);}.result-title.retire{color:var(--muted);}.result-score{font-size:44px;font-weight:1000;color:var(--line);text-align:center;font-variant-numeric:tabular-nums;}.result-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}.stat{display:flex;justify-content:space-between;align-items:baseline;background:rgba(255,255,255,.045);border-radius:10px;padding:8px 10px;}.stat span{font-size:12px;color:var(--muted);}.stat b{font-size:16px;font-variant-numeric:tabular-nums;}.rank-status{border-radius:13px;padding:10px 12px;background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.08);font-size:13px;line-height:1.55;color:#dbe6dd;text-align:center;}
+#resultImagePanel{order:6!important;border:1px solid #526e55;border-radius:12px;padding:7px 10px;}
+#resultImagePanel[hidden]{display:none!important;}
+#resultImagePanel summary{cursor:pointer;color:var(--amber);font-weight:800;padding:8px;overflow-wrap:anywhere;}
+#resultImagePanel a{display:block;margin:3px 0;padding:8px;color:var(--line);overflow-wrap:anywhere;}
+#resultImagePanel a[hidden]{display:none;}
 .result-ranking-box{order:7!important;margin-top:2px;border-radius:15px;background:rgba(0,0,0,.20);border:1px solid rgba(255,255,255,.09);padding:10px 11px;}
 .result-ranking-head{font-size:12px;font-weight:1000;letter-spacing:.12em;color:var(--amber);text-align:center;margin-bottom:7px;}
 .result-ranking-list{display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.35;color:#dbe6dd;}
@@ -671,6 +676,11 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:d
         <button id="resultHomeBtn" class="btn ghost">ゲーム終了</button>
         <a class="btn ghost result-lab-link" href="https://chameleonjp-lab.github.io/chameleonjp_lab/">他のゲームで遊ぶ</a>
       </div>
+      <details id="resultImagePanel" hidden>
+        <summary></summary>
+        <a id="resultImageSave" download="maketara-result.png" hidden></a>
+        <a id="resultImagePost" target="_blank" rel="noopener noreferrer"></a>
+      </details>
       <div id="resultRankingBox" class="result-ranking-box">
         <div class="result-ranking-head">ベストランキング</div>
         <p id="resultRankingStatus" class="result-rank-note" role="status" aria-atomic="true">ランキングを読み込み中...</p>
@@ -812,7 +822,7 @@ function resetScreenScroll(id){
 }
 function showScreen(id){
   showingResultRanking=id==='resultScreen';
-  if(!showingResultRanking)++resultRankingRequest;
+  if(!showingResultRanking){++resultRankingRequest;clearResultImage();}
   ['homeScreen','storyScreen','nameScreen','lineupScreen','gameScreen','resultScreen'].forEach(s=>$(s).classList.toggle('hidden',s!==id));
   resetScreenScroll(id);
   if(id==='lineupScreen'||id==='resultScreen'){
@@ -1158,7 +1168,8 @@ function drawStory(){
 }
 let gbCtx=null,gbDpr=1;
 function sizeGameBg(){const c=$('gameBg');if(!c)return;const w=window.innerWidth,h=window.innerHeight;gbDpr=window.devicePixelRatio||1;c.width=Math.round(w*gbDpr);c.height=Math.round(h*gbDpr);gbCtx=c.getContext('2d');gbCtx.setTransform(gbDpr,0,0,gbDpr,0,0);drawGameBg();}
-function drawGameBg(){const c=$('gameBg');if(!c||!gbCtx)return;const w=window.innerWidth,h=window.innerHeight,x=gbCtx,rnd=mulberry32(777);x.clearRect(0,0,w,h);
+function drawGameBg(){if(!$('gameBg')||!gbCtx)return;drawOriginalStadium(gbCtx,window.innerWidth,window.innerHeight);}
+function drawOriginalStadium(x,w,h){const rnd=mulberry32(777);x.clearRect(0,0,w,h);
  let sky=x.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#0e2a1f');sky.addColorStop(.45,'#0a1d15');sky.addColorStop(1,'#05100b');x.fillStyle=sky;x.fillRect(0,0,w,h);
  const fl=(fx,fy)=>{const g=x.createRadialGradient(fx,fy,0,fx,fy,w*.55);g.addColorStop(0,'rgba(255,226,150,.15)');g.addColorStop(1,'rgba(255,226,150,0)');x.fillStyle=g;x.beginPath();x.arc(fx,fy,w*.6,0,Math.PI*2);x.fill();};
  fl(w*.12,-h*.04);fl(w*.88,-h*.04);
@@ -1205,6 +1216,151 @@ async function shareText(text,statusEl,manualEl){
   manualEl.focus();
   manualEl.select();
  }
+}
+
+const imageControls=Object.freeze({
+ ja:['結果画像','画像を保存','Xの投稿画面を開く'],en:['Result image','Save image','Open X composer'],es:['Imagen del resultado','Guardar imagen','Abrir publicación en X'],'pt-BR':['Imagem do resultado','Salvar imagem','Abrir publicação no X'],'zh-Hans':['结果图片','保存图片','打开 X 发帖页面'],fr:['Image du résultat','Enregistrer l’image','Ouvrir la publication sur X'],de:['Ergebnisbild','Bild speichern','Beitrag auf X öffnen'],ko:['결과 이미지','이미지 저장','X 게시 화면 열기'],ru:['Изображение результата','Сохранить изображение','Открыть публикацию в X'],it:['Immagine del risultato','Salva immagine','Apri la composizione su X'],'zh-Hant':['結果圖片','儲存圖片','開啟 X 發文頁面'],id:['Gambar hasil','Simpan gambar','Buka kiriman X'],tr:['Sonuç görseli','Görseli kaydet','X gönderisini aç'],vi:['Ảnh kết quả','Lưu ảnh','Mở trình đăng bài X'],th:['ภาพผลการเล่น','บันทึกภาพ','เปิดหน้าโพสต์ X']
+});
+let resultImageState=null;
+function clearResultImage(){
+ if(resultImageState?.href)URL.revokeObjectURL(resultImageState.href);
+ resultImageState=null;
+ $('resultShareStatus').textContent='';const manual=$('resultShareManual');manual.value='';manual.hidden=true;
+ const panel=$('resultImagePanel'); panel.hidden=true;panel.open=false;
+ $('resultImageSave').hidden=true;$('resultImageSave').removeAttribute('href');$('resultImagePost').removeAttribute('href');
+}
+function paintResultImage(data){
+ const c=document.createElement('canvas');c.width=1200;c.height=860;
+ const x=c.getContext('2d');
+ const themes={win:['#a2f5b1','#c4f0cd'],extra:['#ffd275','#ffe2a8'],loss:['#ff998a','#f7c4bd'],retire:['#c5cfca','#f0f3f0']};
+ const [accent,scoreColor]=themes[data.kind];
+ const rect=(a,b,w,h,r,fill,stroke)=>{x.beginPath();x.roundRect(a,b,w,h,r);x.fillStyle=fill;x.fill();if(stroke){x.lineWidth=2;x.strokeStyle=stroke;x.stroke();}};
+ const font=(size,w)=>x.font=w+' '+size+'px system-ui, sans-serif';
+ const fit=(s,a,b,max,size,min,color,weight=800)=>{
+   s=String(s);x.fillStyle=color;x.textAlign='center';x.textBaseline='middle';font(size,weight);
+   while(size>min&&x.measureText(s).width>max)font(--size,weight);
+   x.fillText(s,a,b,max);
+ };
+ // Re-use the same seeded stadium renderer from play, at the output's fixed size.
+ drawOriginalStadium(x,1200,860);
+ const shaft=x.createLinearGradient(0,0,0,860);
+ shaft.addColorStop(0,'#16342642');shaft.addColorStop(.64,'#1b422d40');shaft.addColorStop(1,'#0009');
+ x.fillStyle=shaft;x.fillRect(0,0,1200,860);
+ // Stadium fixtures and field illustration. Bases, mound and ball carry no match state.
+ function lamps(cx,y,lean) {
+   x.save();x.translate(cx,y);x.rotate(lean);
+   x.strokeStyle='#506557';x.lineWidth=9;x.beginPath();x.moveTo(0,62);x.lineTo(0,183);x.stroke();
+   const glow=x.createRadialGradient(0,32,0,0,32,103);
+   glow.addColorStop(0,'#ffe49aa8');glow.addColorStop(.46,'#ffdf7f28');glow.addColorStop(1,'#ffdf7f00');
+   x.fillStyle=glow;x.fillRect(-103,-71,206,206);
+   rect(-63,0,126,55,10,'#181f19','#ad9a69');
+   for(let row=0;row<2;row++)for(let col=0;col<6;col++){
+     x.fillStyle=row===0?'#fff4c8':'#ffdf93';x.beginPath();x.arc(-48+col*19,16+row*21,5.8,0,7);x.fill();
+   }
+   x.restore();
+ }
+ lamps(92,44,-.18);lamps(1108,44,.18);
+ rect(202,26,796,108,14,'#0c1e16','#637659');
+ x.fillStyle='#294733';x.fillRect(221,120,758,3);
+ fit(data.title,600,92,732,53,22,'#f7edce',900);
+ fit(data.stadium,600,49,720,20,15,'#e0bb71',800);
+
+ // Stadium scoreboard: amber LED face, deep-green housing and framing bolts.
+ rect(37,158,747,264,17,'#06130e','#779269');
+ rect(45,166,731,247,10,'#142e22','#315640');
+ rect(58,177,705,222,6,'#081710','#3c5c44');
+ x.fillStyle='#ffffff06';
+ for(let iy=184;iy<396;iy+=7)x.fillRect(61,iy,698,2);
+ for(const ax of [50,766])for(const ay of [171,406]){x.fillStyle='#d3b57d';x.beginPath();x.arc(ax,ay,3,0,7);x.fill();}
+ fit(data.outcome,410,222,660,55,30,accent,1000);
+ x.fillStyle='#5a7450';x.fillRect(84,260,655,2);
+ x.save();x.shadowColor='#f5b34d66';x.shadowBlur=15;
+ fit(data.score,410,321,653,100,40,'#ffe0a0',1000);x.restore();
+ if(data.best)fit(data.best,410,377,650,25,18,scoreColor,900);
+
+ // The original field background is drawn with its normal dimensions inside this
+ // decorative viewport, then made legible as a diamond with chalk, dirt and grass.
+ x.save();x.translate(809,158);
+ x.beginPath();x.roundRect(0,0,354,264,17);x.clip();
+ drawOriginalStadium(x,354,264);
+ const glow=x.createLinearGradient(0,25,0,264);
+ glow.addColorStop(0,'#35543f');glow.addColorStop(1,'#203d2a');
+ x.fillStyle=glow;x.beginPath();x.ellipse(177,216,250,171,0,0,7);x.fill();
+ x.save();x.beginPath();x.ellipse(177,216,250,171,0,0,7);x.clip();
+ x.strokeStyle='#517a4b62';x.lineWidth=17;
+ for(let i=-220;i<430;i+=35){x.beginPath();x.moveTo(i,55);x.lineTo(i+157,269);x.stroke();}
+ x.restore();
+ function poly(color,points){x.fillStyle=color;x.beginPath();for(const [a,b] of points)x.lineTo(a,b);x.closePath();x.fill();}
+ poly('#b78451',[[176,82],[284,150],[177,242],[70,150]]);
+ poly('#47794a',[[177,108],[248,156],[177,219],[107,156]]);
+ x.fillStyle='#c98e59';x.beginPath();x.ellipse(177,166,28,16,0,0,7);x.fill();
+ x.fillStyle='#f2ddb2';x.fillRect(168,163,18,4);
+ x.strokeStyle='#f6e5c9';x.lineWidth=2.3;x.beginPath();x.moveTo(177,234);x.lineTo(0,104);x.moveTo(177,234);x.lineTo(354,104);x.stroke();
+ for(const [a,b] of [[177,89],[271,149],[83,149]])poly('#fff0d9',[[a-9,b],[a,b-7],[a+9,b],[a,b+7]]);
+ poly('#fff0d9',[[168,231],[186,231],[185,237],[177,242],[169,237]]);
+ x.restore();x.beginPath();x.roundRect(809,158,354,264,17);x.strokeStyle='#949a68';x.lineWidth=3;x.stroke();
+ // Baseball stitching is a graphic accent, not a result indicator.
+ x.save();x.translate(1115,199);x.rotate(-.29);
+ x.fillStyle='#eee1c2';x.strokeStyle='#343121';x.lineWidth=3;x.beginPath();x.arc(0,0,29,0,7);x.fill();x.stroke();
+ x.strokeStyle='#aa4b39';x.lineWidth=2;x.beginPath();x.moveTo(-20,-21);x.quadraticCurveTo(0,0,-20,21);x.moveTo(20,-21);x.quadraticCurveTo(0,0,20,21);x.stroke();
+ for(let t=-16;t<=16;t+=8){const b=10+Math.abs(t)*.38;for(const sign of [-1,1]){x.beginPath();x.moveTo(sign*(b-4),t-1.5);x.lineTo(sign*(b+4),t+1.5);x.stroke();}}
+ x.restore();
+
+ rect(38,442,1124,88,13,'#172d1c','#9b774b');
+ const message=String(data.message);
+ const tokens=typeof Intl.Segmenter==='function'
+    ? Array.from(new Intl.Segmenter(data.lang,{granularity:'word'}).segment(message),part=>part.segment)
+    : /\s/u.test(message)?message.match(/\S+|\s+/gu):Array.from(message);
+ let line='',lines=[];font(32,800);
+ for(const part of tokens){const next=line+part;if(line.trim()&&x.measureText(next).width>965){lines.push(line.trim());line=part.trimStart();}else line=next;}
+ if(line)lines.push(line);
+ if(lines.length>2)fit(data.message,600,484,1010,32,18,'#f2ead8');
+ else lines.forEach((value,i)=>fit(value,600,484+(i-(lines.length-1)/2)*35,1044,32,19,'#f2ead8'));
+ data.stats.forEach(([k,v],i)=>{
+   const a=39+(i%4)*286,b=550+Math.floor(i/4)*115;
+   rect(a,b,267,101,9,'#081b12','#749069');
+   x.fillStyle='#294832';x.fillRect(a+8,b+42,251,2);
+   fit(k,a+133.5,b+26,245,30,17,'#e0ead9',800);
+   fit(v,a+133.5,b+72,249,44,20,'#ffe5ae',900);
+ });
+ fit(new URL(GAME_URL).hostname+new URL(GAME_URL).pathname,600,808,1010,24,18,'#b6c6b8',700);
+ return c;
+}
+function prepareResultImage(r,bestUpdated){
+ clearResultImage();
+ const [panelLabel,saveLabel,postLabel]=imageControls[activeLanguage]??imageControls.en;
+ const panel=$('resultImagePanel'), save=$('resultImageSave'),post=$('resultImagePost');
+ panel.querySelector('summary').textContent=panelLabel;save.textContent=saveLabel;post.textContent=postLabel;
+ const text=resultShareText(),intent=new URL('https://x.com/intent/tweet');intent.searchParams.set('text',text);post.href=intent.href;panel.hidden=false;
+ const data={
+  kind:r.result,lang:activeLanguage,title:t(GAME_TITLE),stadium:t('KOSHIEN FINAL'),outcome:dom.resultTitle.textContent,score:dom.resultScore.textContent,
+  best:bestUpdated?t('ベストスコア更新。'):'',message:dom.resultMsg.textContent,
+  stats:Array.from(dom.resultStats.querySelectorAll('.stat'),el=>[el.firstElementChild.textContent,el.lastElementChild.textContent])
+ };
+ const entry={href:null,file:null,busy:false,text};resultImageState=entry;
+ const paint=()=>{
+  if(resultImageState!==entry)return;
+  try{paintResultImage(data).toBlob(blob=>{
+    if(resultImageState!==entry||!blob)return;
+    try{entry.href=URL.createObjectURL(blob);save.href=entry.href;save.hidden=false;
+      if(typeof File==='function')entry.file=new File([blob],'maketara-result.png',{type:'image/png'});
+    }catch{}
+  },'image/png');}catch{}
+ };
+ if(document.fonts?.status==='loading')document.fonts.ready.then(paint,paint);else paint();
+}
+function shareResultImage(){
+ const entry=resultImageState;
+ const fallback=()=>shareText(entry?.text??resultShareText(),$('resultShareStatus'),$('resultShareManual'));
+ if(!entry||entry.busy)return;
+ const panel=$('resultImagePanel');
+ const payload={files:[entry.file],text:entry.text.split('\n').filter(line=>line!==GAME_URL).join('\n'),url:GAME_URL};
+ let native=false;
+ try{native=Boolean(entry.file&&typeof navigator.share==='function'&&navigator.canShare?.({files:payload.files})&&navigator.canShare(payload));}catch{}
+ if(!native){panel.open=true;if(entry.href)$('resultImageSave').click();return fallback();}
+ entry.busy=true;
+ const done=error=>{if(resultImageState!==entry)return;entry.busy=false;if(error&&error.name!=='AbortError')panel.open=true;};
+ try{Promise.resolve(navigator.share(payload)).then(()=>done(),done);}catch(error){done(error);}
 }
 
 const RESULT_RANKING_LIMIT=30;
@@ -1271,7 +1427,7 @@ function updateLocalBest(score){
     return localStorage.getItem(LS_BEST)===next;
   }catch(e){return false;}
 }
-function endGame(result){state.mode='over';spinning=false;stopNico();setButtons('none');const score=computeScore(result);const snapshot=Object.freeze({result,score,displayName:state.displayName,pitchCount:state.pitchCount,runs:result==='loss'?Math.min(state.runs,2):state.runs,hits:state.hits,walks:state.walks,strikeouts:state.strikeouts,doublePlays:state.doublePlays,balks:state.balks,runners:runnerStr()});lastResult=snapshot;const bestUpdated=updateLocalBest(score);renderResult(snapshot,bestUpdated);showScreen('resultScreen');if(score!==null&&snapshot.displayName)submitScoreOnce(snapshot,bestUpdated);else loadResultRanking();}
+function endGame(result){state.mode='over';spinning=false;stopNico();setButtons('none');const score=computeScore(result);const snapshot=Object.freeze({result,score,displayName:state.displayName,pitchCount:state.pitchCount,runs:result==='loss'?Math.min(state.runs,2):state.runs,hits:state.hits,walks:state.walks,strikeouts:state.strikeouts,doublePlays:state.doublePlays,balks:state.balks,runners:runnerStr()});lastResult=snapshot;const bestUpdated=updateLocalBest(score);renderResult(snapshot,bestUpdated);showScreen('resultScreen');prepareResultImage(snapshot,bestUpdated);if(score!==null&&snapshot.displayName)submitScoreOnce(snapshot,bestUpdated);else loadResultRanking();}
 function renderResult(r,bestUpdated){const title=dom.resultTitle;title.textContent=resultLabel(r.result);title.className='result-title '+r.result;const rscr=$('resultScreen');if(rscr){rscr.classList.remove('win','extra','loss','retire');rscr.classList.add(r.result);}dom.resultScore.classList.remove('pop');void dom.resultScore.offsetWidth;dom.resultScore.classList.add('pop');dom.resultScore.textContent=r.score===null?t("記録なし"):formatScore(r.score);dom.rankingStatus.textContent=r.result==='retire'?t("リタイアはランキング対象外です。"):(!r.displayName?(bestUpdated?t("ベストスコア更新。"):'')+t("名前なしのためランキングには登録しません。"):(bestUpdated?t("ベストスコア更新。ランキング送信中です。"):t("ランキング送信中です。")));dom.resultStats.innerHTML=[[t("投球数"),t("{arg0}球",r.pitchCount)],[t("失点"),`${r.runs}`],[t("被安打"),`${r.hits}`],[t("四球"),`${r.walks}`],[t("三振"),`${r.strikeouts}`],[t("ゲッツー"),`${r.doublePlays}`],[t("ボーク"),`${r.balks}`],[t("最終ランナー"),r.runners]].map(([k,v])=>`<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');const msgs={win:t("遠くで広瀬二郎が取材陣に囲まれている。"),extra:t("監督の一言：「はぁぁぁぁ…(クソデカため息😮‍💨)」"),loss:t("監督の一言：「全員の夢が終わった、全部お前のせいや」"),retire:t("リタイアは記録に残らない。完投すればランキングに残る。")};dom.resultMsg.textContent=msgs[r.result];setResultRankingView('loading');refreshHome();}
 const scoreSubmissionAttempts=new WeakSet();
 async function submitScoreOnce(r,bestUpdated){if(!r.displayName||r.score===null||scoreSubmissionAttempts.has(r))return;scoreSubmissionAttempts.add(r);try{const name=r.displayName;const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_score`,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':`Bearer ${SUPABASE_KEY}`},body:JSON.stringify({p_display_name:name,p_game_slug:GAME_SLUG,p_score:r.score,p_client_version:CLIENT_VERSION})});if(!res.ok)throw new Error(`HTTP ${res.status}`);if(currentResultRanking(r))dom.rankingStatus.textContent=(bestUpdated?t("ベストスコア更新！ "):'')+t("ランキング登録しました。詳細ランキングで順位を確認できます。");}catch(e){if(currentResultRanking(r))dom.rankingStatus.textContent=t("ランキング送信に失敗しました。この端末のベストスコアには保存されています。通信状況を確認してください。");}finally{if(currentResultRanking(r))void loadResultRanking(r);}}
@@ -1316,7 +1472,7 @@ $('lineupBackBtn').addEventListener('click',()=>showScreen('homeScreen'));
 $('rulesBtn').addEventListener('click',()=>openOverlay(dom.rulesOverlay));
 $('rulesCloseBtn').addEventListener('click',()=>closeOverlay(dom.rulesOverlay));
 $('shareGameBtn').addEventListener('click',()=>shareText(gameShareText(),$('homeShareStatus'),$('homeShareManual')));
-$('shareResultBtn').addEventListener('click',()=>shareText(resultShareText(),$('resultShareStatus'),$('resultShareManual')));
+$('shareResultBtn').addEventListener('click',shareResultImage);
 $('replayBtn').addEventListener('click',ensureNameThenLineup);
 $('resultHomeBtn').addEventListener('click',()=>showScreen('homeScreen'));
 dom.wheelWrap.addEventListener('pointerdown',e=>{e.preventDefault();onStop();});
