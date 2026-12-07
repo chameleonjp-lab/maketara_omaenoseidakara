@@ -1158,7 +1158,10 @@ function makeMaketaraStartHandoff(win,loadShared){
    if(!mod){retryAt=Date.now()+60000;return;}
    let deferred=false;
    for(const [key,{item,raw}] of [...pending].slice(0,30)){
-    if(mod.recordPlayStart(slug,{id:item.id,mode:'default',startedAt:item.startedAt})!==true){
+    const request={id:item.id,mode:'default',startedAt:item.startedAt};
+    if(item.legacyOwned===true)request.legacyOwned=true;
+    const durable=mod.recordPlayStart.durable;
+    if(await (typeof durable==='function' ? durable(slug,request) : mod.recordPlayStart(slug,request))!==true){
      deferred=true;continue;
     }
     memory.delete(key);
@@ -1170,9 +1173,9 @@ function makeMaketaraStartHandoff(win,loadShared){
   });
   return inFlight;
  }
- function record(id,startedAt=Date.now()){
+ function record(id,startedAt=Date.now(),legacyOwned=false){
   if(!local()||!valid.test(id||'')||!Number.isSafeInteger(startedAt)||startedAt<0)return false;
-  const key=prefix+id,item={id,startedAt},raw=JSON.stringify(item);
+  const key=prefix+id,item={id,startedAt,...(legacyOwned ? {legacyOwned:true} : {})},raw=JSON.stringify(item);
   if(readRows().has(key)){void pump();return true;}
   memory.set(key,{item,raw});
   let durable=false;
@@ -1195,13 +1198,9 @@ function recordMaketaraCommittedStart(match){
  if(match.startCommitted)return;
  match.startCommitted=true;
  const startedAt=Date.now();
- if(MAKETARA_DURABLE_START_HANDOFF){
-  const id=globalThis.crypto?.randomUUID?.();
-  if(id)maketaraHandoff.record(id,startedAt);
- }else{
-  // Default OFF: preserve the old common RPC owner; only move to true start.
-  void import(/* @vite-ignore */ "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js").then(module => module.recordPlayStart("maketara_omae_no_sei_dakara")).catch(() => {});
- }
+ // Journal before importing. Keep new records on the old count route until migration.
+ const id=globalThis.crypto?.randomUUID?.();
+ if(id)maketaraHandoff.record(id,startedAt,!MAKETARA_DURABLE_START_HANDOFF);
 }
 
 function startMatch(){if(!lineup.length||$('lineupScreen').classList.contains('hidden'))return;state=freshState();state.displayName=sanitizeName(storageGet(LS_NAME));renderBatter();renderStatus();renderRibbon(null);hideCall();undim();dom.playText.textContent=t("緑は苦手ゾーン。赤と真ん中は危険。");dom.stageLine.textContent=t("まもなく登板");sizeCanvas();startNico();
