@@ -44,6 +44,7 @@ const origin='https://chameleonjp-lab.github.io',url=origin+'/maketara_omaenosei
   await a.evaluate(()=>{probe.next();probe.pending=probe.q.pump();});
   await a.waitForFunction(()=>probe.waits.length===1);
   await b.evaluate(({key})=>{const r=JSON.parse(localStorage.getItem(key));r.startedAt+=60000;localStorage.setItem(key,JSON.stringify(r));},{key:prefix+id(30)});
+  await a.waitForFunction(({key,at})=>JSON.parse(localStorage.getItem(key))?.startedAt===at,{key:prefix+id(30),at:first+90000},{polling:50,timeout:5000});
   const r=await a.evaluate(async()=>{probe.waits[0](true);await probe.pending;return probe.observed});
   assert.deepEqual(r.find(x=>x.id===id(31)),{slug:'maketara_omae_no_sei_dakara',id:id(31),startedAt:first+31000,mode:'default',legacyOwned:true});
   const rows=await b.evaluate(({prefix,id29,id30,id31})=>({total:localStorage.length,accepted:localStorage.getItem(prefix+id29),replacement:JSON.parse(localStorage.getItem(prefix+id30)),last:localStorage.getItem(prefix+id31)}),{prefix,id29:id(29),id30:id(30),id31:id(31)});
