@@ -106,6 +106,12 @@ const origin='https://chameleonjp-lab.github.io',url=origin+'/maketara_omaenosei
   await cold.evaluate(async()=>{advance(1);window.blockFactory=false;window.backupWake();await q.pump();});
   assert.deepEqual(await cold.evaluate(()=>track.sent),[{slug:'maketara_omae_no_sei_dakara',mode:'default',id:coldReceipt,startedAt:first,legacyOwned:true}]);
   await cold.close();
+  const postAck=await open();
+  assert.deepEqual(await postAck.evaluate(async()=>{
+    const q=fixture('fast');await q.pump();
+    return {sent:track.sent,imports:track.imports,timers:window.backupTimers??[]};
+  }),{sent:[],imports:0,timers:[]},'a completed cold recovery must not repeat after reopening');
+  await postAck.close();
   await c.close();
   console.log('PASS '+(engine===webkit?'WebKit':'Chromium')+': LocalStorage denial and import failure recover the exact IndexedDB start once across two tabs.');
  }finally{await browser.close()}
