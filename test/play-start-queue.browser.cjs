@@ -59,10 +59,10 @@ const origin='https://chameleonjp-lab.github.io',url=origin+'/maketara_omaenosei
    const p=await c.newPage();await p.goto(url);await p.addScriptTag({content:src});
    await p.evaluate(()=>{
     const host={
-     location,navigator,indexedDB,
+     location,navigator,get indexedDB(){if(window.blockFactory)throw new DOMException('fixture denies IndexedDB','SecurityError');return window.indexedDB;},
      get localStorage(){throw new DOMException('fixture denies LocalStorage','SecurityError');},
      addEventListener:addEventListener.bind(window),dispatchEvent:dispatchEvent.bind(window),CustomEvent,
-     setTimeout(){return 1;},clearTimeout(){},
+     setTimeout(cb,ms){window.backupWake=cb;(window.backupTimers??=[]).push(ms);return 1;},clearTimeout(){},
     };
     window.track={sent:[],imports:0};
     window.fixture=(kind)=>makeMaketaraStartHandoff(host,async()=>{
@@ -87,6 +87,25 @@ const origin='https://chameleonjp-lab.github.io',url=origin+'/maketara_omaenosei
    {slug:'maketara_omae_no_sei_dakara',mode:'default',id:receipt,startedAt:first,legacyOwned:true},
   ]);
   assert.deepEqual(await slow.evaluate(async()=>{track.release();await queue.pump();return track.sent;}),[]);
+  const coldReceipt=id(41);
+  const coldSeed=await open();
+  await coldSeed.evaluate(async([id,at])=>{const q=fixture('failed');q.record(id,at,true);await q.pump();},[coldReceipt,first]);
+  await coldSeed.close();
+  const cold=await open();
+  const state=await cold.evaluate(async()=>{
+    let now=Date.now();Date.now=()=>now;
+    window.advance=ms=>now+=ms;
+    window.blockFactory=true;
+    window.q=fixture('fast');
+    await q.pump();
+    return {loads:track.imports,sent:track.sent,timers:window.backupTimers??[]};
+  });
+  assert.deepEqual(state,{loads:0,sent:[],timers:[30000]},'unknown IndexedDB is not an empty backup');
+  await cold.evaluate(async()=>{advance(29999);await q.pump();});
+  assert.deepEqual(await cold.evaluate(()=>backupTimers),[30000],'early rechecks must not delay the existing recovery timer');
+  await cold.evaluate(async()=>{advance(1);window.blockFactory=false;window.backupWake();await q.pump();});
+  assert.deepEqual(await cold.evaluate(()=>track.sent),[{slug:'maketara_omae_no_sei_dakara',mode:'default',id:coldReceipt,startedAt:first,legacyOwned:true}]);
+  await cold.close();
   await c.close();
   console.log('PASS '+(engine===webkit?'WebKit':'Chromium')+': LocalStorage denial and import failure recover the exact IndexedDB start once across two tabs.');
  }finally{await browser.close()}
