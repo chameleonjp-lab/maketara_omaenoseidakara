@@ -1096,12 +1096,12 @@ function renderLineupModal(){dom.lineupList.innerHTML=lineup.map(b=>`<div class=
 function runCountdown(cb){state.mode='countdown';setButtons('none');showScreen('gameScreen');requestAnimationFrame(function(){sizeCanvas();sizeGameBg();requestAnimationFrame(sizeCanvas);});openOverlay(dom.countdownOverlay);dom.cdSub.textContent=t("「負けたらお前のせいな」");const steps=['3','2','1',t("登板")];let i=0;const step=()=>{dom.cdText.textContent=steps[i];dom.cdText.classList.remove('pop');void dom.cdText.offsetWidth;dom.cdText.classList.add('pop');i++;if(i<steps.length)setTimeout(step,700);else setTimeout(()=>{closeOverlay(dom.countdownOverlay);cb();},620);};setTimeout(step,REDUCED?150:550);}
 const MAKETARA_DURABLE_START_HANDOFF=false;
 function makeMaketaraStartHandoff(win,loadShared){
- const ownedOrigin='https://chameleonjp-lab.github.io';
+ const ownedOrigins=['https://chameleonjp-lab.github.io','https://chameleonjp.com'];
  const ownedPath='/maketara_omaenoseidakara/';
  const slug='maketara_omae_no_sei_dakara';
  const prefix='maketara-start-handoff:v1:';
  const valid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
- const local=()=>win.location.origin===ownedOrigin&&(win.location.pathname===ownedPath||win.location.pathname===ownedPath+'index.html');
+ const local=()=>ownedOrigins.includes(win.location.origin)&&(win.location.pathname===ownedPath||win.location.pathname===ownedPath+'index.html');
  const report=code=>{try{win.dispatchEvent(new win.CustomEvent('maketara-start-warning',{detail:{code}}));}catch{}};
  let loading, cached, inFlight, retryAt=0, timer=null, afterKey='';
  const memory=new Map(), saving=new Map();
@@ -1324,7 +1324,7 @@ function makeMaketaraStartHandoff(win,loadShared){
  return {record,pump};
 }
 const maketaraHandoff=makeMaketaraStartHandoff(window,bucket=>
- import(/* @vite-ignore */ "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js?maketara-handoff="+bucket));
+ import(/* @vite-ignore */ (globalThis.location?.origin === "https://chameleonjp.com" ? "https://chameleonjp.com/chameleonjp_lab/play-start.js?maketara-handoff=" : "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js?maketara-handoff=")+bucket));
 function recordMaketaraCommittedStart(match){
  if(match.startCommitted)return;
  match.startCommitted=true;
@@ -1736,6 +1736,13 @@ function preventGestures(){let lastTouch=0;document.addEventListener('touchend',
 function boot(){initLanguage();initDom();applyStaticLanguage();bindEvents();preventGestures();refreshHome();showScreen('homeScreen');sizeCanvas();sizeGameBg();sizeStoryCanvas();requestAnimationFrame(loop);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
+</script>
+<script>
+if (globalThis.location?.origin === "https://chameleonjp.com") {
+  for (const link of document.querySelectorAll('a[href^="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html"]')) {
+    link.href = location.origin + link.pathname + link.search + link.hash;
+  }
+}
 </script>
 </body>
 </html>
