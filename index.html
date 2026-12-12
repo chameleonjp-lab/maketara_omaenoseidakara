@@ -1105,6 +1105,7 @@ function makeMaketaraStartHandoff(win,loadShared){
  const report=code=>{try{win.dispatchEvent(new win.CustomEvent('maketara-start-warning',{detail:{code}}));}catch{}};
  let loading, cached, inFlight, retryAt=0, timer=null, afterKey='';
  const memory=new Map(), saving=new Map();
+ let storageTimer=null,storageDelay=1000;
  function createPlayStartBackup(host) {
    try { if(!host.indexedDB)return undefined; }
    catch { /* A temporary read restriction is not proof of no backup. */ }
@@ -1210,6 +1211,37 @@ function makeMaketaraStartHandoff(win,loadShared){
   for(const [key,row] of memory)merge(key,row);
   return rows;
  }
+ function armStorageRecovery(){
+  if(!memory.size){
+   if(storageTimer!==null)win.clearTimeout(storageTimer);
+   storageTimer=null;storageDelay=1000;return;
+  }
+  if(storageTimer!==null||![...memory.keys()].some(key=>!saving.has(key)))return;
+  storageTimer=win.setTimeout(()=>{
+   storageTimer=null;storageDelay=Math.min(60000,storageDelay*2);
+   void pump();
+  },storageDelay);
+ }
+ function restoreLocalQueue(useBackup=true){
+  for(const [key,row] of memory){
+   if(useBackup&&saving.has(key))continue;
+   try{
+    const prior=win.localStorage.getItem(key);
+    if(prior!==null&&prior!==row.raw){report('start_record_identity_conflict');continue;}
+    if(prior===null)win.localStorage.setItem(key,row.raw);
+    if(win.localStorage.getItem(key)===row.raw){memory.delete(key);continue;}
+   }catch{}
+   if(useBackup&&backup&&!saving.has(key)){
+    const task=backup.put(key,row.raw).then(()=>{
+     if(memory.get(key)?.raw===row.raw)memory.delete(key);
+    }).catch(()=>report('start_backup_write_failed')).finally(()=>{
+     saving.delete(key);armStorageRecovery();
+    });
+    saving.set(key,task);
+   }
+  }
+  armStorageRecovery();
+ }
  function schedule(delay){
   if(timer!==null)win.clearTimeout(timer);
   timer=win.setTimeout(()=>{timer=null;void pump();},delay);
@@ -1236,7 +1268,9 @@ function makeMaketaraStartHandoff(win,loadShared){
   return loading;
  }
  function pump(){
-  if(inFlight||!local())return inFlight;
+  if(!local())return inFlight;
+  restoreLocalQueue();
+  if(inFlight)return inFlight;
   const localRows=readRows();
   if(!backup&&!memory.size&&!localRows.size&&!needsSharedResume())return;
   if(win.navigator.onLine===false)return;
@@ -1277,6 +1311,7 @@ function makeMaketaraStartHandoff(win,loadShared){
      }
      if(stored===raw)await backup.removeIfEqual(key,raw);
      if(volatile&&memory.get(key)?.raw===raw)memory.delete(key);
+     armStorageRecovery();
      try{if(win.localStorage.getItem(key)===raw)win.localStorage.removeItem(key);}catch{report('start_storage_unavailable');}
     };
     try {
@@ -1300,25 +1335,16 @@ function makeMaketaraStartHandoff(win,loadShared){
   const key=prefix+id,item={id,startedAt,...(legacyOwned ? {legacyOwned:true} : {})},raw=JSON.stringify(item);
   if(memory.has(key)||readRows().has(key)){void pump();return true;}
   memory.set(key,{item,raw});
-  let durable=false;
-  try{win.localStorage.setItem(key,raw);durable=win.localStorage.getItem(key)===raw;}catch{}
-  if(durable)memory.delete(key);
-  else{
-   report('start_storage_write_failed');
-   if(backup&&!saving.has(key)){
-    const write=backup.put(key,raw).then(()=>{
-     if(memory.get(key)?.raw===raw)memory.delete(key);
-    }).catch(()=>report('start_backup_write_failed')).finally(()=>saving.delete(key));
-    saving.set(key,write);
-   }
-  }
+  restoreLocalQueue();
+  const durable=!memory.has(key);
+  if(!durable)report('start_storage_write_failed');
   void pump();
   return durable;
  }
  if(local()){
   win.addEventListener('online',pump);
   win.addEventListener('pageshow',pump);
-  win.addEventListener('pagehide',pump);
+  win.addEventListener('pagehide',()=>{restoreLocalQueue(false);void pump();});
   void pump(); // Drain already-owned records even after new capture is turned OFF.
  }
  return {record,pump};
