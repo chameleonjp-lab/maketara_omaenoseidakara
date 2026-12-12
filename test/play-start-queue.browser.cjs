@@ -112,6 +112,30 @@ const origin='https://chameleonjp-lab.github.io',url=origin+'/maketara_omaenosei
     return {sent:track.sent,imports:track.imports,timers:window.backupTimers??[]};
   }),{sent:[],imports:0,timers:[]},'a completed cold recovery must not repeat after reopening');
   await postAck.close();
+  const offline=await c.newPage();await offline.goto(url);await offline.addScriptTag({content:src});
+  const restored=await offline.evaluate(async({key,id,at})=>{
+    const timers=new Map();let serial=0, local=false, loads=0;
+    const host={location,navigator:{onLine:false},
+      get localStorage(){if(!local)throw Error('local storage temporarily denied');return window.localStorage;},
+      get indexedDB(){throw Error('IndexedDB temporarily denied');},
+      addEventListener(){},dispatchEvent(){},CustomEvent,
+      setTimeout(fn){timers.set(++serial,fn);return serial;},clearTimeout:n=>timers.delete(n)};
+    const q=makeMaketaraStartHandoff(host,async()=>{loads++;throw Error('offline import');});
+    q.record(id,at,true);
+    await q.pump();
+    for(let n=0;n<20&&!timers.size;n++)await Promise.resolve();
+    if(timers.size!==1)throw Error('offline recovery timer not armed');
+    const first=localStorage.getItem(key);
+    local=true;
+    for(const [n,fn] of [...timers]){timers.delete(n);fn();}
+    await q.pump();
+    return {first,saved:JSON.parse(localStorage.getItem(key)),loads};
+  },{key:prefix+id(42),id:id(42),at:first});
+  assert.deepEqual(restored,{first:null,saved:{id:id(42),startedAt:first,legacyOwned:true},loads:0});
+  await offline.close();
+  const offlineReopened=await c.newPage();await offlineReopened.goto(url);
+  assert.deepEqual(await offlineReopened.evaluate(key=>JSON.parse(localStorage.getItem(key)),prefix+id(42)),restored.saved);
+  await offlineReopened.close();
   await c.close();
   console.log('PASS '+(engine===webkit?'WebKit':'Chromium')+': LocalStorage denial and import failure recover the exact IndexedDB start once across two tabs.');
  }finally{await browser.close()}
