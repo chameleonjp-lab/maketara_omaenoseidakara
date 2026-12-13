@@ -1087,13 +1087,47 @@ function buildCourseSegs(b){const normals=CORNERS.filter(c=>b.courseAff[c]==='no
 function startPitch(){sizeCanvas();pending={disp:{}};state.mode='spinType';dom.stageLine.textContent=t("球種を止める");dom.playText.textContent=t("円盤をタップして止める。緑は狙い目、赤と真ん中は危険。");undim();hideCall();renderRibbon('type');initWheel(buildTypeSegs(currentBatter()),SPIN.type);setButtons('tap');}
 function spinSpeedStage(){state.mode='spinSpeed';dom.stageLine.textContent=t("球速を止める");undim();renderRibbon('speed');initWheel(buildSpeedSegs(currentBatter()),SPIN.speed);setButtons('tap');}
 function spinCourseStage(){state.mode='spinCourse';dom.stageLine.textContent=t("コースを止める");undim();renderRibbon('course');initWheel(buildCourseSegs(currentBatter()),SPIN.course);setButtons('tap');}
-function onStop(){if(!spinning)return;const seg=stopWheel();pulseWheel();if(state.mode==='spinType'){pending.type=seg.key;pending.typeAff=seg.aff;pending.disp.type={full:seg.full,color:seg.color};state.mode='lock';setButtons('none');renderRibbon(null);setTimeout(spinSpeedStage,REDUCED?220:320);}else if(state.mode==='spinSpeed'){pending.speed=seg.key;pending.speedAff=seg.aff;pending.disp.speed={full:seg.full,color:seg.color};state.mode='lock';setButtons('none');renderRibbon(null);setTimeout(spinCourseStage,REDUCED?220:320);}else if(state.mode==='spinCourse'){pending.course=seg.key;pending.courseAff=seg.aff;pending.disp.course={full:seg.full,color:seg.color};state.mode='resolving';setButtons('none');renderRibbon(null);setTimeout(resolveNow,REDUCED?320:460);}}
+// A retired pitch must never advance another match's wheel or resolve its throw.
+function afterStop(callback,delay){
+  const match=state, phase=state.mode;
+  setTimeout(()=>{if(state===match&&match.mode===phase)callback();},delay);
+}
+function onStop(){if(!spinning)return;const seg=stopWheel();pulseWheel();if(state.mode==='spinType'){pending.type=seg.key;pending.typeAff=seg.aff;pending.disp.type={full:seg.full,color:seg.color};state.mode='lock';setButtons('none');renderRibbon(null);afterStop(spinSpeedStage,REDUCED?220:320);}else if(state.mode==='spinSpeed'){pending.speed=seg.key;pending.speedAff=seg.aff;pending.disp.speed={full:seg.full,color:seg.color};state.mode='lock';setButtons('none');renderRibbon(null);afterStop(spinCourseStage,REDUCED?220:320);}else if(state.mode==='spinCourse'){pending.course=seg.key;pending.courseAff=seg.aff;pending.disp.course={full:seg.full,color:seg.color};state.mode='resolving';setButtons('none');renderRibbon(null);afterStop(resolveNow,REDUCED?320:460);}}
 function onBalk(){if(state.mode!=='spinType'&&state.mode!=='spinSpeed'&&state.mode!=='spinCourse')return;spinning=false;state.mode='resolving';setButtons('none');renderRibbon(null);const res=doBalk();finishResolve(res,t("15回転 放置 → ボーク"));}
 function finishResolve(res,info){dom.playText.textContent=res.log;dom.stageLine.textContent=info;showCall(res.call,res.callType);renderStatus();if(res.call==='本塁打'||res.call==='ボーク'){flash('red');shakeGame();}else if(res.call==='三振'||res.call==='ゲッツー')flash('green');state.mode='result';state.pendingAction=res.gameOver?'gameOver':res.paEnded?'nextBatter':'continuePitch';state.pendingResult=res.result;dom.continueBtn.textContent=state.pendingAction==='gameOver'?t("結果を見る"):state.pendingAction==='nextBatter'?t("次の打者へ"):t("次の投球へ");setButtons('continue');}
 function resolveNow(){const res=resolvePitch();finishResolve(res,pitchStr(pending));}
 function onContinue(){if(state.mode!=='result')return;hideCall();undim();const act=state.pendingAction;if(act==='gameOver'){endGame(state.pendingResult);return;}if(act==='nextBatter'){state.batterIndex=(state.batterIndex+1)%9;state.balls=0;state.strikes=0;renderBatter();}renderStatus();startPitch();}
 function renderLineupModal(){dom.lineupList.innerHTML=lineup.map(b=>`<div class="lu-row${state&&state.mode!=='over'&&b.order===currentBatter().order?' now':''}"><div class="lu-head"><span class="lu-num">${t('{arg0}番',b.order)}</span><span class="lu-type">${t('{arg0}・{arg1}',t(b.hand),t(b.type))}</span></div><div class="lu-line g">${t('得意')} ${t('{arg0}・{arg1}・{arg2}',t(b.goodType),t(b.goodCourse),b.goodSpeed)}</div><div class="lu-line r">${t('苦手')} ${t('{arg0}・{arg1}・{arg2}',t(b.badType),t(b.badCourse),b.badSpeed)}</div><div class="lu-trait">${b.trait}</div></div>`).join('');}
-function runCountdown(cb){state.mode='countdown';setButtons('none');showScreen('gameScreen');requestAnimationFrame(function(){sizeCanvas();sizeGameBg();requestAnimationFrame(sizeCanvas);});openOverlay(dom.countdownOverlay);dom.cdSub.textContent=t("「負けたらお前のせいな」");const steps=['3','2','1',t("登板")];let i=0;const step=()=>{dom.cdText.textContent=steps[i];dom.cdText.classList.remove('pop');void dom.cdText.offsetWidth;dom.cdText.classList.add('pop');i++;if(i<steps.length)setTimeout(step,700);else setTimeout(()=>{closeOverlay(dom.countdownOverlay);cb();},620);};setTimeout(step,REDUCED?150:550);}
+let countdownWait=null,pageAway=false;
+function pauseCountdown(){
+  const wait=countdownWait;
+  if(!wait||wait.timer===null)return;
+  clearTimeout(wait.timer);
+  wait.timer=null;
+  wait.remaining=Math.max(0,wait.deadline-performance.now());
+}
+function resumeCountdown(){
+  const wait=countdownWait;
+  if(!wait||wait.timer!==null||pageAway||document.hidden)return;
+  const ticket=++wait.ticket;
+  wait.deadline=performance.now()+wait.remaining;
+  wait.timer=setTimeout(()=>{
+    if(countdownWait!==wait||wait.timer===null||wait.ticket!==ticket)return;
+    wait.timer=null;
+    wait.remaining=0;
+    if(pageAway||document.hidden)return;
+    countdownWait=null;
+    if(state===wait.match&&state.mode==='countdown'&&gameVisible())wait.callback();
+  },wait.remaining);
+}
+function scheduleCountdown(callback,remaining){
+  countdownWait={callback,remaining,match:state,timer:null,ticket:0};
+  resumeCountdown();
+}
+document.addEventListener('visibilitychange',()=>document.hidden?pauseCountdown():resumeCountdown());
+window.addEventListener('pagehide',()=>{pageAway=true;pauseCountdown();});
+window.addEventListener('pageshow',()=>{pageAway=false;resumeCountdown();});
+function runCountdown(cb){state.mode='countdown';setButtons('none');showScreen('gameScreen');requestAnimationFrame(function(){sizeCanvas();sizeGameBg();requestAnimationFrame(sizeCanvas);});openOverlay(dom.countdownOverlay);dom.cdSub.textContent=t("「負けたらお前のせいな」");const steps=['3','2','1',t("登板")];let i=0;const step=()=>{dom.cdText.textContent=steps[i];dom.cdText.classList.remove('pop');void dom.cdText.offsetWidth;dom.cdText.classList.add('pop');i++;if(i<steps.length)scheduleCountdown(step,700);else scheduleCountdown(()=>{closeOverlay(dom.countdownOverlay);cb();},620);};scheduleCountdown(step,REDUCED?150:550);}
 const MAKETARA_DURABLE_START_HANDOFF=false;
 function makeMaketaraStartHandoff(win,loadShared){
  const ownedOrigins=['https://chameleonjp-lab.github.io','https://chameleonjp.com'];
