@@ -17,14 +17,16 @@ function setup(extra={},extraSource=''){
  // Real wheel layer, draw and loop; fake geometry, context, RAF queue and ranking sink.
  const layout={w:100,h:100,x:20,y:20,covered:false,fault:false,lost:false},paints=[],queue=[],scores=[];
  const paint=new Proxy({createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop}),
-   isContextLost:()=>layout.lost,drawImage(layer){
+   get isContextLost(){return layout.noAPI?undefined:()=>layout.lost},drawImage(layer){
      if(layout.fault)throw Error('paint failure');
+     if(layout.loseOnCopy)layout.layerLost=true;
      assert.ok(layer.width>0&&layer.height>0);paints.push([ctx.i.rot(),ctx.i.spun()]);
-   }},{get:(obj,k)=>obj[k]??noop});
+   }},{get:(obj,k)=>k in obj?obj[k]:noop});
  const rect=()=>({left:layout.x,top:layout.y,right:layout.x+layout.w,bottom:layout.y+layout.h,width:layout.w,height:layout.h});
  const cv={getBoundingClientRect:rect,get clientWidth(){return layout.w},get clientHeight(){return layout.h}};
  const wrap={getBoundingClientRect:rect,contains:n=>n===cv};
- doc.createElement=()=>({getContext:()=>layout.noLayer?null:paint});
+ const layerPaint=new Proxy({get isContextLost(){return layout.noAPI?undefined:()=>!!layout.layerLost}},{get:(o,k)=>k in o?o[k]:paint[k]});
+ doc.createElement=()=>({getContext:()=>layout.noLayer?null:layerPaint});
  doc.elementFromPoint=(x,y)=>layout.covered||x<0||x>=320||y<0||y>=160?null:cv;
  const segs=()=>[{key:'one',label:'A',size:100,color:'#abcdef'}];
  const ctx={window:doc,document:doc,performance:{now:()=>now},crypto:require('node:crypto').webcrypto,MAKETARA_DURABLE_START_HANDOFF:false,
@@ -115,4 +117,31 @@ test('an unpainted match cannot start its successor; second pitch and result kee
  x.frame();assert.equal(x.starts.length,1);x.i.endGame('win');
  assert.equal(x.scores.length,1);assert.equal(x.scores[0].displayName,'Ace');
  assert.equal(x.scores[0].score,6900);
+});
+
+for(const fault of ['layerLost','loseOnCopy'])test('replay waits for a usable wheel layer: '+fault,()=>{
+ const x=setup();
+ x.i.startMatch();x.frame();x.frame();x.advance(3270);x.ready();
+ x.i.endGame('retire');x.i.replay();x.frame();x.frame();x.advance(3270);
+ const angle=x.i.rot(), paints=x.paints.length;
+ // Front context stays healthy. A lost source need not make drawImage throw.
+ x.layout[fault]=true;x.frame();x.frame();x.i.onStop();
+ assert.equal(x.starts.length,1,'front context alone must not certify the replay');
+ assert.equal(x.paints.length,paints+Number(fault==='loseOnCopy'));
+ assert.equal(x.i.state().mode,'opening');assert.equal(x.i.isSpinning(),false);assert.equal(x.i.rot(),angle);
+ x.layout.layerLost=false;x.layout.loseOnCopy=false;
+ x.layout.covered=true;x.frame();assert.equal(x.starts.length,1);
+ x.layout.covered=false;x.frame();
+ assert.equal(x.starts.length,2);assert.notEqual(x.starts[0].id,x.starts[1].id);
+ assert.equal(x.i.state().mode,'spinType');assert.equal(x.i.spun(),0);
+ x.frame();x.frame();assert.equal(x.starts.length,2);
+ x.i.onStop();assert.equal(x.i.state().mode,'lock');
+});
+
+test('a successful paint without the optional context-loss API still starts once per match',()=>{
+ const x=setup();x.layout.noAPI=true;
+ x.i.startMatch();x.frame();x.frame();x.advance(3270);x.ready();x.frame();assert.equal(x.starts.length,1);
+ x.i.endGame('retire');x.i.replay();x.frame();x.frame();x.advance(3270);x.ready();x.frame();
+ assert.equal(x.starts.length,2);assert.notEqual(x.starts[0].id,x.starts[1].id);
+ x.i.onStop();assert.equal(x.i.state().mode,'lock');
 });
