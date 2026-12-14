@@ -1038,7 +1038,12 @@ function computeScore(result){if(result==='retire')return null;let pts=result===
 
 const REDUCED=window.matchMedia('(prefers-reduced-motion: reduce)').matches;const SPIN={type:1107,speed:1152,course:1197};const BALK_DEG=15*360;let dom={},cv,ctx,cx=0,cy=0,R=0,dpr=1,wheelSegs=[],rot=0,spinning=false,spinSpeed=0,spunDeg=0,pausedSpin=false,lastT=0;
 function initDom(){dom={homeName:$('homeName'),homeBest:$('homeBest'),homeStatus:$('homeStatus'),nameInput:$('nameInput'),nameError:$('nameError'),storyCanvas:$('storyCanvas'),storyText:$('storyText'),storyPage:$('storyPage'),storyNextBtn:$('storyNextBtn'),lineupConfirmList:$('lineupConfirmList'),outs:$('outs'),count:$('count'),pitches:$('pitches'),runs:$('runs'),runners:$('runners'),retireBtn:$('retireBtn'),lineupBtn:$('lineupBtn'),bNum:$('bNum'),bMeta:$('bMeta'),bGood:$('bGood'),bBad:$('bBad'),bTrait:$('bTrait'),ribbon:$('ribbon'),stageLine:$('stageLine'),wheelWrap:$('wheelWrap'),resultCall:$('resultCall'),continueBtn:$('continueBtn'),tapHint:$('tapHint'),playText:$('playText'),flash:$('flash'),countdownOverlay:$('countdownOverlay'),cdText:$('cdText'),cdSub:$('cdSub'),lineupOverlay:$('lineupOverlay'),lineupList:$('lineupList'),lineupClose:$('lineupClose'),retireOverlay:$('retireOverlay'),retireYes:$('retireYes'),retireNo:$('retireNo'),rulesOverlay:$('rulesOverlay'),rankingStatus:$('rankingStatus'),resultTitle:$('resultTitle'),resultScore:$('resultScore'),resultStats:$('resultStats'),resultMsg:$('resultMsg'),resultRankingList:$('resultRankingList'),resultRankingStatus:$('resultRankingStatus'),retryResultRanking:$('retryResultRanking')};cv=$('wheel');ctx=cv.getContext('2d');}
-function sizeCanvas(){if(!cv)return;const w=cv.clientWidth;if(!w)return;dpr=window.devicePixelRatio||1;cv.width=Math.round(w*dpr);cv.height=Math.round(w*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);cx=w/2;cy=w/2;R=w/2-3;buildWheelLayer();drawWheel();}
+function sizeCanvas(opening=false){if(!cv||!ctx||(state?.mode==='opening'&&opening!==true))return;const w=cv.clientWidth;if(!w)return;dpr=window.devicePixelRatio||1;cv.width=Math.round(w*dpr);cv.height=Math.round(w*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);cx=w/2;cy=w/2;R=w/2-3;wheelLayer=null;
+ const layer=buildWheelLayer();
+ // A healthy front canvas can copy an empty wheel if the source lost its context.
+ if(opening===true&&(!layer||layer.isContextLost?.()))return false;
+ const drawn=drawWheel();
+ return opening===true ? drawn&&!layer.isContextLost?.() : drawn;}
 function computeAngles(segs){let acc=0;return segs.map(s=>{const span=(s.size/100)*360;const o=Object.assign({},s,{start:acc,span});acc+=span;return o;});}
 function splitLabel(s){if(/^\d+$/.test(s))return[s];if(s.length===2)return[s[0],s[1]];if(s.length>=4){const h=Math.ceil(s.length/2);return[s.slice(0,h),s.slice(h)];}return[s];}
 let wheelLayer=null;
@@ -1062,15 +1067,58 @@ function buildWheelLayer(){if(!cv)return;const w=cv.clientWidth;if(!w||!wheelSeg
  const st=(ccx,a0,a1)=>{for(let i=0;i<7;i++){const a=a0+(a1-a0)*(i+.5)/7,rr=hr*1.08,sx=ccx+Math.cos(a)*rr,sy=Math.sin(a)*rr;c.beginPath();c.moveTo(sx-Math.cos(a)*hr*.13,sy-Math.sin(a)*hr*.13);c.lineTo(sx+Math.cos(a)*hr*.13,sy+Math.sin(a)*hr*.13);c.stroke();}};
  c.lineWidth=Math.max(1,hr*.06);st(-hr*1.2,-Math.PI*.30,Math.PI*.30);st(hr*1.2,Math.PI*.70,Math.PI*1.30);
  c.restore();
- wheelLayer=L;}
+ wheelLayer=L;return c;}
 function drawWheel(){if(!cv||!ctx)return;const w=cv.clientWidth;if(!w)return;ctx.clearRect(0,0,w,w);if(!wheelSegs.length||!wheelLayer)return;
  ctx.save();ctx.translate(cx,cy);ctx.rotate(rot*Math.PI/180);ctx.drawImage(wheelLayer,-cx,-cy,w,w);ctx.restore();
  ctx.save();ctx.translate(cx,cy);ctx.beginPath();ctx.arc(0,0,R-1.5,0,Math.PI*2);ctx.clip();const sh=ctx.createLinearGradient(0,-R,0,R*.3);sh.addColorStop(0,'rgba(255,255,255,.15)');sh.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=sh;ctx.fillRect(-R,-R,R*2,R*1.3);ctx.restore();
- ctx.save();ctx.translate(cx,cy);ctx.textAlign='center';ctx.textBaseline='middle';const fs=clamp(Math.round(R*.30),12,18);ctx.font=`800 ${fs}px system-ui,-apple-system,"Noto Sans JP",sans-serif`;ctx.lineJoin='round';wheelSegs.forEach(s=>{const mid=s.start+s.span/2,ang=(mid+rot-90)*Math.PI/180,lr=R*.62,x=Math.cos(ang)*lr,y=Math.sin(ang)*lr,lines=splitLabel(s.label),lh=fs*.92;lines.forEach((ln,i)=>{const yy=y+(i-(lines.length-1)/2)*lh;ctx.lineWidth=3;ctx.strokeStyle='rgba(7,15,11,.85)';ctx.strokeText(ln,x,yy);ctx.fillStyle='#fff';ctx.fillText(ln,x,yy);});});ctx.restore();}
-function initWheel(segs,speed){wheelSegs=computeAngles(shuffle(segs));rot=rand(0,360);spinSpeed=speed*(REDUCED?.6:1)*rand(.96,1.06);spunDeg=0;spinning=true;buildWheelLayer();}
+ ctx.save();ctx.translate(cx,cy);ctx.textAlign='center';ctx.textBaseline='middle';const fs=clamp(Math.round(R*.30),12,18);ctx.font=`800 ${fs}px system-ui,-apple-system,"Noto Sans JP",sans-serif`;ctx.lineJoin='round';wheelSegs.forEach(s=>{const mid=s.start+s.span/2,ang=(mid+rot-90)*Math.PI/180,lr=R*.62,x=Math.cos(ang)*lr,y=Math.sin(ang)*lr,lines=splitLabel(s.label),lh=fs*.92;lines.forEach((ln,i)=>{const yy=y+(i-(lines.length-1)/2)*lh;ctx.lineWidth=3;ctx.strokeStyle='rgba(7,15,11,.85)';ctx.strokeText(ln,x,yy);ctx.fillStyle='#fff';ctx.fillText(ln,x,yy);});});ctx.restore();return true;}
+function initWheel(segs,speed,defer=false){wheelSegs=computeAngles(shuffle(segs));rot=rand(0,360);spinSpeed=speed*(REDUCED?.6:1)*rand(.96,1.06);spunDeg=0;spinning=!defer;if(!defer)buildWheelLayer();}
 function stopWheel(){spinning=false;const sel=((-rot)%360+360)%360;let seg=wheelSegs[0];for(const s of wheelSegs){if(sel>=s.start&&sel<s.start+s.span){seg=s;break;}}return seg;}
 function gameVisible(){const g=$('gameScreen');return!!g&&!g.classList.contains('hidden');}
-function loop(t){if(!lastT)lastT=t;const dt=Math.min(.05,(t-lastT)/1000);lastT=t;if(spinning){rot=(rot-spinSpeed*dt)%360;spunDeg+=spinSpeed*dt;if(spunDeg>=BALK_DEG)onBalk();}if(gameVisible()){updateNico(dt,t);drawWheel();}requestAnimationFrame(loop);}
+function wheelReachable(){
+  if(!cv||!ctx||cv.clientWidth<=9||!cv.clientHeight||ctx.isContextLost?.())return false;
+  const box=cv.getBoundingClientRect(),wrap=dom.wheelWrap.getBoundingClientRect();
+  const view=window.visualViewport,vx=view?.offsetLeft??0,vy=view?.offsetTop??0;
+  const left=Math.max(box.left,wrap.left,vx),right=Math.min(box.right,wrap.right,vx+(view?.width??innerWidth));
+  const top=Math.max(box.top,wrap.top,vy),bottom=Math.min(box.bottom,wrap.bottom,vy+(view?.height??innerHeight));
+  if(!(right>left&&bottom>top))return false;
+  for(const node of [cv,dom.wheelWrap]){
+    const style=getComputedStyle(node);
+    if(style.visibility!=='visible'||Number(style.opacity)===0)return false;
+  }
+  // Try the visible intersection, not the entire viewport or just the wheel's centre.
+  for(const u of [.5,.25,.75])for(const v of [.5,.25,.75]){
+    const x=left+(right-left)*u,y=top+(bottom-top)*v;
+    if(Math.hypot((x-box.left)/box.width-.5,(y-box.top)/box.height-.5)>.5-3/cv.clientWidth)continue;
+    if(dom.wheelWrap.contains(document.elementFromPoint(x,y)))return true;
+  }
+  return false;
+}
+function loop(t,ticket){
+  if(!lastT)lastT=t;
+  const dt=Math.min(.05,(t-lastT)/1000);
+  lastT=t;
+  if(spinning){rot=(rot-spinSpeed*dt)%360;spunDeg+=spinSpeed*dt;if(spunDeg>=BALK_DEG)onBalk();}
+  if(gameVisible()){
+    updateNico(dt,t);
+    if(state?.mode==='opening'){
+      if(ticket===state.opening&&!document.hidden&&!pageAway&&wheelReachable()){
+        // A failed paint must not strand the only animation loop. Resizing resets the context on retry.
+        let painted=false;
+        try{painted=sizeCanvas(true);}catch{painted=false;}
+        if(painted&&!ctx.isContextLost?.()){
+          state.mode='spinType';
+          spinning=true;
+          recordMaketaraCommittedStart(state);
+        }
+      }
+    }else drawWheel();
+  }
+  if(state?.mode==='opening'){
+    const next=state.opening;
+    requestAnimationFrame(time=>loop(time,next));
+  }else requestAnimationFrame(loop);
+}
 function runnerStr(){const{first,second,third}=state.bases;if(!first&&!second&&!third)return t("なし");if(first&&second&&third)return t("満塁");const parts=[];if(first)parts.push(t("一塁"));if(second)parts.push(t("二塁"));if(third)parts.push(t("三塁"));return parts.join(t("・"));}
 function setDots(el,n,cls){const ds=el.querySelectorAll('.cdot.'+cls);ds.forEach((d,i)=>d.classList.toggle('on',i<n));}
 function renderStatus(){setDots(dom.outs,state.outs,'o');setDots(dom.count,state.balls,'b');setDots(dom.count,state.strikes,'s');dom.pitches.textContent=String(state.pitchCount);dom.runs.textContent=String(state.runs);dom.runs.classList.toggle('hot',state.runs>=1);dom.runners.textContent=runnerStr();const bd=$('baseDia');if(bd){bd.querySelector('.b1').classList.toggle('on',state.bases.first);bd.querySelector('.b2').classList.toggle('on',state.bases.second);bd.querySelector('.b3').classList.toggle('on',state.bases.third);}}
@@ -1084,16 +1132,54 @@ function flash(color){if(REDUCED)return;dom.flash.className='flash '+color;setTi
 function buildTypeSegs(b){return TYPES.map(t=>({label:tl(TYPE_SHORT[t]),full:t,size:TYPE_SIZE[b.typeAff[t]],color:COLOR[b.typeAff[t]],key:t,aff:b.typeAff[t]}));}
 function buildSpeedSegs(b){return SPEEDS.map(s=>({label:SPEED_SHORT[s],full:s,size:SPEED_SIZE[b.speedAff[s]],color:COLOR[b.speedAff[s]],key:s,aff:b.speedAff[s]}));}
 function buildCourseSegs(b){const normals=CORNERS.filter(c=>b.courseAff[c]==='normal'),goodC=CORNERS.find(c=>b.courseAff[c]==='good'),badC=CORNERS.find(c=>b.courseAff[c]==='bad');return[{label:t(COURSE_SHORT['真ん中']),full:'真ん中',size:18,color:COLOR.mid,key:'真ん中',aff:'mid'},{label:t(COURSE_SHORT[goodC]),full:goodC,size:24,color:COLOR.good,key:goodC,aff:'good'},{label:t(COURSE_SHORT[normals[0]]),full:normals[0],size:17,color:COLOR.normalA,key:normals[0],aff:'normal'},{label:t(COURSE_SHORT[normals[1]]),full:normals[1],size:16,color:COLOR.normalB,key:normals[1],aff:'normal'},{label:t(COURSE_SHORT[badC]),full:badC,size:10,color:COLOR.bad,key:badC,aff:'bad'},{label:t(COURSE_SHORT['ボール']),full:'ボール',size:15,color:COLOR.ball,key:'ボール',aff:'ball'}];}
-function startPitch(){sizeCanvas();pending={disp:{}};state.mode='spinType';dom.stageLine.textContent=t("球種を止める");dom.playText.textContent=t("円盤をタップして止める。緑は狙い目、赤と真ん中は危険。");undim();hideCall();renderRibbon('type');initWheel(buildTypeSegs(currentBatter()),SPIN.type);setButtons('tap');}
+function startPitch(opening=false){
+ if(opening)state.opening={};else sizeCanvas();
+ pending={disp:{}};state.mode=opening?'opening':'spinType';dom.stageLine.textContent=t("球種を止める");dom.playText.textContent=t("円盤をタップして止める。緑は狙い目、赤と真ん中は危険。");undim();hideCall();renderRibbon('type');initWheel(buildTypeSegs(currentBatter()),SPIN.type,opening);setButtons('tap');}
 function spinSpeedStage(){state.mode='spinSpeed';dom.stageLine.textContent=t("球速を止める");undim();renderRibbon('speed');initWheel(buildSpeedSegs(currentBatter()),SPIN.speed);setButtons('tap');}
 function spinCourseStage(){state.mode='spinCourse';dom.stageLine.textContent=t("コースを止める");undim();renderRibbon('course');initWheel(buildCourseSegs(currentBatter()),SPIN.course);setButtons('tap');}
-function onStop(){if(!spinning)return;const seg=stopWheel();pulseWheel();if(state.mode==='spinType'){pending.type=seg.key;pending.typeAff=seg.aff;pending.disp.type={full:seg.full,color:seg.color};state.mode='lock';setButtons('none');renderRibbon(null);setTimeout(spinSpeedStage,REDUCED?220:320);}else if(state.mode==='spinSpeed'){pending.speed=seg.key;pending.speedAff=seg.aff;pending.disp.speed={full:seg.full,color:seg.color};state.mode='lock';setButtons('none');renderRibbon(null);setTimeout(spinCourseStage,REDUCED?220:320);}else if(state.mode==='spinCourse'){pending.course=seg.key;pending.courseAff=seg.aff;pending.disp.course={full:seg.full,color:seg.color};state.mode='resolving';setButtons('none');renderRibbon(null);setTimeout(resolveNow,REDUCED?320:460);}}
+// A retired pitch must never advance another match's wheel or resolve its throw.
+function afterStop(callback,delay){
+  const match=state, phase=state.mode;
+  setTimeout(()=>{if(state===match&&match.mode===phase)callback();},delay);
+}
+function onStop(){if(!spinning)return;const seg=stopWheel();pulseWheel();if(state.mode==='spinType'){pending.type=seg.key;pending.typeAff=seg.aff;pending.disp.type={full:seg.full,color:seg.color};state.mode='lock';setButtons('none');renderRibbon(null);afterStop(spinSpeedStage,REDUCED?220:320);}else if(state.mode==='spinSpeed'){pending.speed=seg.key;pending.speedAff=seg.aff;pending.disp.speed={full:seg.full,color:seg.color};state.mode='lock';setButtons('none');renderRibbon(null);afterStop(spinCourseStage,REDUCED?220:320);}else if(state.mode==='spinCourse'){pending.course=seg.key;pending.courseAff=seg.aff;pending.disp.course={full:seg.full,color:seg.color};state.mode='resolving';setButtons('none');renderRibbon(null);afterStop(resolveNow,REDUCED?320:460);}}
 function onBalk(){if(state.mode!=='spinType'&&state.mode!=='spinSpeed'&&state.mode!=='spinCourse')return;spinning=false;state.mode='resolving';setButtons('none');renderRibbon(null);const res=doBalk();finishResolve(res,t("15回転 放置 → ボーク"));}
 function finishResolve(res,info){dom.playText.textContent=res.log;dom.stageLine.textContent=info;showCall(res.call,res.callType);renderStatus();if(res.call==='本塁打'||res.call==='ボーク'){flash('red');shakeGame();}else if(res.call==='三振'||res.call==='ゲッツー')flash('green');state.mode='result';state.pendingAction=res.gameOver?'gameOver':res.paEnded?'nextBatter':'continuePitch';state.pendingResult=res.result;dom.continueBtn.textContent=state.pendingAction==='gameOver'?t("結果を見る"):state.pendingAction==='nextBatter'?t("次の打者へ"):t("次の投球へ");setButtons('continue');}
 function resolveNow(){const res=resolvePitch();finishResolve(res,pitchStr(pending));}
 function onContinue(){if(state.mode!=='result')return;hideCall();undim();const act=state.pendingAction;if(act==='gameOver'){endGame(state.pendingResult);return;}if(act==='nextBatter'){state.batterIndex=(state.batterIndex+1)%9;state.balls=0;state.strikes=0;renderBatter();}renderStatus();startPitch();}
 function renderLineupModal(){dom.lineupList.innerHTML=lineup.map(b=>`<div class="lu-row${state&&state.mode!=='over'&&b.order===currentBatter().order?' now':''}"><div class="lu-head"><span class="lu-num">${t('{arg0}番',b.order)}</span><span class="lu-type">${t('{arg0}・{arg1}',t(b.hand),t(b.type))}</span></div><div class="lu-line g">${t('得意')} ${t('{arg0}・{arg1}・{arg2}',t(b.goodType),t(b.goodCourse),b.goodSpeed)}</div><div class="lu-line r">${t('苦手')} ${t('{arg0}・{arg1}・{arg2}',t(b.badType),t(b.badCourse),b.badSpeed)}</div><div class="lu-trait">${b.trait}</div></div>`).join('');}
-function runCountdown(cb){state.mode='countdown';setButtons('none');showScreen('gameScreen');requestAnimationFrame(function(){sizeCanvas();sizeGameBg();requestAnimationFrame(sizeCanvas);});openOverlay(dom.countdownOverlay);dom.cdSub.textContent=t("「負けたらお前のせいな」");const steps=['3','2','1',t("登板")];let i=0;const step=()=>{dom.cdText.textContent=steps[i];dom.cdText.classList.remove('pop');void dom.cdText.offsetWidth;dom.cdText.classList.add('pop');i++;if(i<steps.length)setTimeout(step,700);else setTimeout(()=>{closeOverlay(dom.countdownOverlay);cb();},620);};setTimeout(step,REDUCED?150:550);}
+let countdownWait=null,pageAway=false;
+function pauseCountdown(){
+  if(state?.mode==='opening')state.opening={};
+  const wait=countdownWait;
+  if(!wait||wait.timer===null)return;
+  clearTimeout(wait.timer);
+  wait.timer=null;
+  wait.remaining=Math.max(0,wait.deadline-performance.now());
+}
+function resumeCountdown(){
+  if(state?.mode==='opening')state.opening={};
+  const wait=countdownWait;
+  if(!wait||wait.timer!==null||pageAway||document.hidden)return;
+  const ticket=++wait.ticket;
+  wait.deadline=performance.now()+wait.remaining;
+  wait.timer=setTimeout(()=>{
+    if(countdownWait!==wait||wait.timer===null||wait.ticket!==ticket)return;
+    wait.timer=null;
+    wait.remaining=0;
+    if(pageAway||document.hidden)return;
+    countdownWait=null;
+    if(state===wait.match&&state.mode==='countdown'&&gameVisible())wait.callback();
+  },wait.remaining);
+}
+function scheduleCountdown(callback,remaining){
+  countdownWait={callback,remaining,match:state,timer:null,ticket:0};
+  resumeCountdown();
+}
+document.addEventListener('visibilitychange',()=>document.hidden?pauseCountdown():resumeCountdown());
+window.addEventListener('pagehide',()=>{pageAway=true;pauseCountdown();});
+window.addEventListener('pageshow',()=>{pageAway=false;resumeCountdown();});
+function runCountdown(cb){state.mode='countdown';setButtons('none');showScreen('gameScreen');requestAnimationFrame(function(){sizeCanvas();sizeGameBg();requestAnimationFrame(sizeCanvas);});openOverlay(dom.countdownOverlay);dom.cdSub.textContent=t("「負けたらお前のせいな」");const steps=['3','2','1',t("登板")];let i=0;const step=()=>{dom.cdText.textContent=steps[i];dom.cdText.classList.remove('pop');void dom.cdText.offsetWidth;dom.cdText.classList.add('pop');i++;if(i<steps.length)scheduleCountdown(step,700);else scheduleCountdown(()=>{closeOverlay(dom.countdownOverlay);cb();},620);};scheduleCountdown(step,REDUCED?150:550);}
 const MAKETARA_DURABLE_START_HANDOFF=false;
 function makeMaketaraStartHandoff(win,loadShared){
  const ownedOrigins=['https://chameleonjp-lab.github.io','https://chameleonjp.com'];
@@ -1360,12 +1446,11 @@ function recordMaketaraCommittedStart(match){
  if(id)maketaraHandoff.record(id,startedAt,!MAKETARA_DURABLE_START_HANDOFF);
 }
 
-function startMatch(){if(!lineup.length||$('lineupScreen').classList.contains('hidden'))return;state=freshState();state.displayName=sanitizeName(storageGet(LS_NAME));renderBatter();renderStatus();renderRibbon(null);hideCall();undim();dom.playText.textContent=t("緑は苦手ゾーン。赤と真ん中は危険。");dom.stageLine.textContent=t("まもなく登板");sizeCanvas();startNico();
+function startMatch(){if(!lineup.length||$('lineupScreen').classList.contains('hidden'))return;wheelSegs=[];wheelLayer=null;spinning=false;state=freshState();state.displayName=sanitizeName(storageGet(LS_NAME));renderBatter();renderStatus();renderRibbon(null);hideCall();undim();dom.playText.textContent=t("緑は苦手ゾーン。赤と真ん中は危険。");dom.stageLine.textContent=t("まもなく登板");sizeCanvas();startNico();
     const startedMatch=state;
     runCountdown(()=>{
       if(state!==startedMatch||startedMatch.mode!=='countdown'||!gameVisible())return;
-      startPitch();
-      if(state===startedMatch&&startedMatch.mode==='spinType'&&spinning)recordMaketaraCommittedStart(startedMatch);
+      startPitch(true);
     });}
 function prepareLineup(){lineup=generateLineup();$('lineupConfirmList').innerHTML=lineup.map(b=>`<div class="lineup-confirm-card"><div class="lc-head"><span class="lc-num">${t('{arg0}番',b.order)}</span><span class="lc-type">${t('{arg0}・{arg1}',t(b.hand),t(b.type))}</span></div><div class="lc-line lc-good">${t('得意')} ${t('{arg0}・{arg1}・{arg2}',t(b.goodType),t(b.goodCourse),b.goodSpeed)}</div><div class="lc-line lc-bad">${t('苦手')} ${t('{arg0}・{arg1}・{arg2}',t(b.badType),t(b.badCourse),b.badSpeed)}</div><div class="lc-trait">${b.trait}</div></div>`).join('');showScreen('lineupScreen');resetScreenScroll('lineupScreen');}
 function ensureNameThenLineup(){prepareLineup();}
